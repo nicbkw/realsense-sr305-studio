@@ -1,0 +1,6 @@
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pyusb>=1.2.1
+numpy>=1.26.0
+scipy>=1.13.0
+pillow>=10.0.0

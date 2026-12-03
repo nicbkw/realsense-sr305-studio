@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intel RealSense SR305 — Live Viewer</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1f2630;
+    --border: #2c3543;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --cyan: #06b6d4;
+    --green: #22c55e;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header {
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 17px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .controls {
+    max-width: 1380px;
+    margin: 14px auto 0;
+    padding: 12px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+  }
+  .ctrl { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .ctrl label { color: var(--muted); font-weight: 600; }
+  select, input[type="range"] {
+    background: #0d1117;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+  }
+  .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .btn:hover { background: #293240; border-color: #445368; }
+
+  .grid {
+    max-width: 1380px;
+    margin: 14px auto 24px;
+    padding: 0 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    font-size: 13px;
+    color: #b4c2d4;
+  }
+  .feed-wrap {
+    position: relative;
+    background: #080b10;
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    overflow: hidden;
+  }
+  .feed-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  #depthImg { cursor: crosshair; }
+  .probe-badge {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    background: rgba(13, 17, 23, 0.86);
+    border: 1px solid var(--cyan);
+    color: #e0f2fe;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .legend {
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+  .legend-bar {
+    flex: 1;
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #7a0403, #d93807, #fb952b, #a4fc3c, #18d6cb, #3e82f8, #30123b);
+  }
+  .pc-wrap {
+    max-width: 1380px;
+    margin: 0 auto 28px;
+    padding: 0 14px;
+  }
+  .pc-canvas-box {
+    position: relative;
+    width: 100%;
+    height: 460px;
+    background: #070a0f;
+  }
+  #pcCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+  }
+  #pcCanvas:active { cursor: grabbing; }
+  .pc-hud {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    background: rgba(13, 17, 23, 0.84);
+    border: 1px solid var(--border);
+    color: #cbd5e1;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    pointer-events: none;
+  }
+  .btn-active { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+  .btn-green { background: #15803d; border-color: #22c55e; color: #fff; }
+  .btn-green:hover { background: #166534; }
+  .btn-red { background: #b91c1c; border-color: #ef4444; color: #fff; }
+  .btn-red:hover { background: #991b1b; }
+  .scan-bar {
+    padding: 10px 14px;
+    background: #121720;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .scan-status {
+    padding: 6px 14px;
+    background: #0d121a;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: #93c5fd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span id="connDot" class="dot"></span>
+    <h1 id="prodTitle">Intel RealSense SR305</h1>
+    <span class="pill">640 × 480 · USB 3.0</span>
+  </div>
+  <div class="strip">
+    <span class="pill" id="rgbFps">RGB: — fps</span>
+    <span class="pill" id="depFps">Depth: — fps</span>
+    <span class="pill" id="validPct">Valid: —%</span>
+    <span class="pill" id="centerDist">Center: —</span>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="ctrl">
+    <label for="cmap">Colormap</label>
+    <select id="cmap" onchange="pushSettings()">
+      <option value="turbo" selected>Turbo</option>
+      <option value="inferno">Inferno</option>
+      <option value="jet">Jet</option>
+      <option value="gray">Grayscale</option>
+    </select>
+  </div>
+  <div class="ctrl">
+    <label for="minMm">Near: <strong id="lblMin">200</strong> mm</label>
+    <input type="range" id="minMm" min="100" max="1000" step="25" value="200" oninput="syncLabels()" onchange="pushSettings()">
+  </div>
+  <div class="ctrl">
+    <label for="maxMm">Far: <strong id="lblMax">1500</strong> mm</label>
+    <input type="range" id="maxMm" min="400" max="3000" step="50" value="1500" oninput="syncLabels()" onchange="pushSettings()">
+  </div>
+  <label class="ctrl" style="cursor:pointer;">
+    <input type="checkbox" id="chkMirror" onchange="pushSettings()"> Mirror
+  </label>
+  <div style="margin-left:auto; display:flex; gap:8px;">
+    <a class="btn" href="/snapshot/rgb.jpg" download="sr305_rgb.jpg">Save RGB</a>
+    <a class="btn" href="/snapshot/depth.jpg" download="sr305_depth.jpg">Save Depth</a>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="card-head">
+      <span>RGB Color Stream</span>
+      <span style="color:var(--muted);font-weight:500;">YUY2 · EP 0x83</span>
+    </div>
+    <div class="feed-wrap">
+      <img id="rgbImg" src="/stream/rgb.mjpg" alt="RealSense SR305 RGB Stream">
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span>Depth Map (hover or click to measure distance)</span>
+      <span style="color:var(--muted);font-weight:500;">Z16 · EP 0x82</span>
+    </div>
+    <div class="feed-wrap">
+      <img id="depthImg" src="/stream/depth.mjpg" alt="RealSense SR305 Depth Stream">
+      <div id="probeBadge" class="probe-badge">Move pointer over depth image to measure</div>
+    </div>
+    <div class="legend">
+      <span id="legMin">200 mm</span>
+      <div id="legBar" class="legend-bar"></div>
+      <span id="legMax">1500 mm</span>
+    </div>
+  </div>
+</div>
+
+<!-- Live Interactive 3D WebGL Point Cloud + Multi-View 3D Scan Builder -->
+<div class="pc-wrap">
+  <div class="card">
+    <div class="card-head" style="flex-wrap:wrap; gap:10px;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button id="btnModeLive" class="btn btn-active" onclick="set3dMode('live')">Live 3D View</button>
+        <button id="btnModeScan" class="btn" onclick="set3dMode('scan')">3D Scan Builder (Multi-View)</button>
+        <span style="color:var(--muted); font-weight:500; font-size:12px;">Drag to orbit · Shift+drag to pan · Scroll to zoom</span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-weight:500;">
+        <button id="btnPcFreeze" class="btn" onclick="togglePcFreeze()">Freeze 3D</button>
+        <button id="btnAutoSpin" class="btn" onclick="toggleAutoSpin()">Auto-Spin</button>
+        <select id="pcColor" onchange="onPcOptionChange()">
+          <option value="rgb" selected>RGB Color</option>
+          <option value="depth">Depth Colormap</option>
+        </select>
+        <select id="pcStride" onchange="onPcOptionChange()">
+          <option value="3">Fast (3×)</option>
+          <option value="2" selected>Balanced (2×)</option>
+          <option value="1">Full (1×)</option>
+        </select>
+        <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px;">
+          Pt <input type="range" id="pcSize" min="1.5" max="6" step="0.5" value="2.5" style="width:72px" oninput="renderPointCloud()">
+        </label>
+        <button class="btn" onclick="resetPcView()">Reset View</button>
+        <a id="btnSavePly" class="btn" href="/snapshot/pointcloud.ply?stride=1&color=rgb" download="sr305_pointcloud.ply">Save .ply</a>
+      </div>
+    </div>
+
+    <!-- Multi-View Scan Controls (visible in 3D Scan Builder mode) -->
+    <div id="scanBar" class="scan-bar hidden">
+      <button id="btnCaptureView" class="btn btn-green" onclick="captureScanView()">+ Capture View</button>
+      <button id="btnAutoScan" class="btn" onclick="toggleAutoScan()">● Start Auto-Scan</button>
+      <select id="scanHint" title="Optional angle hint when turning an object on a turntable">
+        <option value="0" selected>Freehand ICP (0°)</option>
+        <option value="15">Turntable +15°</option>
+        <option value="30">Turntable +30°</option>
+        <option value="-15">Turntable -15°</option>
+        <option value="-30">Turntable -30°</option>
+      </select>
+      <select id="scanVoxel" title="Voxel resolution (applied when clearing scan)">
+        <option value="2.0">Fine (2.0 mm)</option>
+        <option value="2.5" selected>Balanced (2.5 mm)</option>
+        <option value="4.0">Fast (4.0 mm)</option>
+      </select>
+      <button id="btnScanUndo" class="btn" onclick="undoScanView()">Undo Last</button>
+      <button class="btn" onclick="clearScan()">Clear Scan</button>
+      <a class="btn btn-active" style="margin-left:auto;" href="/snapshot/scan.ply" download="sr305_3d_scan.ply">Save Fused Scan .ply</a>
+    </div>
+    <div id="scanStatusBar" class="scan-status hidden">
+      Tip: Clip the background with the Near / Far sliders above (e.g. 200–700 mm), then click '+ Capture View' or 'Start Auto-Scan' while slowly moving around the object.
+    </div>
+
+    <div class="pc-canvas-box">
+      <canvas id="pcCanvas"></canvas>
+      <div id="pcHud" class="pc-hud">Loading 3D point cloud...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const GRADIENTS = {
+  turbo: "linear-gradient(90deg, #7a0403, #d93807, #fb952b, #a4fc3c, #18d6cb, #3e82f8, #30123b)",
+  inferno: "linear-gradient(90deg, #fcffa4, #fb9a06, #cf4446, #781c6d, #100a24)",
+  jet: "linear-gradient(90deg, #b40000, #ff3c00, #fff000, #00dca0, #0064ff, #000082)",
+  gray: "linear-gradient(90deg, #fafafa, #232323)",
+};
+
+function syncLabels() {
+  const mn = document.getElementById("minMm").value;
+  const mx = document.getElementById("maxMm").value;
+  document.getElementById("lblMin").textContent = mn;
+  document.getElementById("lblMax").textContent = mx;
+  document.getElementById("legMin").textContent = mn + " mm";
+  document.getElementById("legMax").textContent = mx + " mm";
+  document.getElementById("legBar").style.background = GRADIENTS[document.getElementById("cmap").value] || GRADIENTS.turbo;
+}
+
+async function pushSettings() {
+  syncLabels();
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      colormap: document.getElementById("cmap").value,
+      min_mm: parseFloat(document.getElementById("minMm").value),
+      max_mm: parseFloat(document.getElementById("maxMm").value),
+      mirror: document.getElementById("chkMirror").checked,
+    }),
+  });
+}
+
+// Live hover/click depth probe
+let lastProbe = 0;
+const depthImg = document.getElementById("depthImg");
+async function probeAt(ev) {
+  const now = performance.now();
+  if (ev.type === "mousemove" && now - lastProbe < 120) return;
+  lastProbe = now;
+  const r = depthImg.getBoundingClientRect();
+  const x = Math.max(0, Math.min(639, Math.round(((ev.clientX - r.left) / r.width) * 640)));
+  const y = Math.max(0, Math.min(479, Math.round(((ev.clientY - r.top) / r.height) * 480)));
+  try {
+    const res = await fetch(`/api/depth_at?x=${x}&y=${y}`);
+    const d = await res.json();
+    document.getElementById("probeBadge").textContent =
+      d.mm > 0 ? `(${x}, ${y}) → ${d.mm.toFixed(0)} mm (${d.cm.toFixed(1)} cm)` : `(${x}, ${y}) → no depth return`;
+  } catch (_) {}
+}
+depthImg.addEventListener("mousemove", probeAt);
+depthImg.addEventListener("click", probeAt);
+
+async function pollStatus() {
+  try {
+    const res = await fetch("/api/status");
+    const st = await res.json();
+    document.getElementById("connDot").className = "dot" + (st.connected ? " ok" : "");
+    document.getElementById("rgbFps").textContent = `RGB: ${st.rgb_fps.toFixed(1)} fps`;
+    document.getElementById("depFps").textContent = `Depth: ${st.depth_fps.toFixed(1)} fps`;
+    document.getElementById("validPct").textContent = `Valid: ${st.valid_pct.toFixed(1)}%`;
+    document.getElementById("centerDist").textContent =
+      st.center_mm > 0 ? `Center: ${(st.center_mm / 10).toFixed(1)} cm` : "Center: —";
+  } catch (_) {}
+}
+
+syncLabels();
+pollStatus();
+setInterval(pollStatus, 1000);
+
+// ============================================================================
+// Live Interactive 3D WebGL Point Cloud Viewer (zero external dependencies)
+// ============================================================================
+const pcCanvas = document.getElementById("pcCanvas");
+const gl = pcCanvas.getContext("webgl", { antialias: true });
+
+let mode3d = "live";   // "live" | "scan"
+let pcFrozen = false;
+let autoSpin = false;
+let autoScan = false;
+let scanBusy = false;
+let scanViews = 0;
+let pcCount = 0;
+let pcFetchMs = 0;
+let pcYaw = 0.28;     // slight oblique angle so 3D depth pops immediately
+let pcPitch = -0.14;
+let pcDist = 0.95;    // orbit distance in meters
+let pcTarget = [0.0, 0.0, 0.55]; // look-at center (55 cm in front of camera)
+
+let glProg = null, posBuf = null, colBuf = null, axisPosBuf = null, axisColBuf = null, axisVerts = 0;
+
+function initWebGL() {
+  if (!gl) {
+    document.getElementById("pcHud").textContent = "WebGL not available in this browser";
+    return;
+  }
+  const vsSrc = `
+    attribute vec3 aPos;
+    attribute vec3 aCol;
+    uniform mat4 uMvp;
+    uniform float uPointSize;
+    varying vec3 vCol;
+    void main() {
+      gl_Position = uMvp * vec4(aPos, 1.0);
+      gl_PointSize = uPointSize;
+      vCol = aCol;
+    }
+  `;
+  const fsSrc = `
+    precision mediump float;
+    varying vec3 vCol;
+    void main() {
+      gl_FragColor = vec4(vCol, 1.0);
+    }
+  `;
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+  glProg = gl.createProgram();
+  gl.attachShader(glProg, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(glProg, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(glProg);
+
+  posBuf = gl.createBuffer();
+  colBuf = gl.createBuffer();
+
+  // Reference 3D floor grid + camera origin axes (X=red, Y=green, Z=blue)
+  const gPos = [];
+  const gCol = [];
+  const addLine = (a, b, c) => {
+    gPos.push(...a, ...b);
+    gCol.push(...c, ...c);
+  };
+  // Camera origin RGB axes (15 cm)
+  addLine([0, 0, 0], [0.15, 0, 0], [240, 80, 80]);
+  addLine([0, 0, 0], [0, 0.15, 0], [80, 220, 120]);
+  addLine([0, 0, 0], [0, 0, 0.25], [80, 170, 250]);
+  // Subtle depth grid at Y = -0.25 m (Z from 0.2 m to 1.6 m)
+  const gy = -0.25;
+  for (let x = -0.6; x <= 0.601; x += 0.2) addLine([x, gy, 0.2], [x, gy, 1.6], [38, 48, 64]);
+  for (let z = 0.2; z <= 1.601; z += 0.2) addLine([-0.6, gy, z], [0.6, gy, z], [38, 48, 64]);
+
+  axisVerts = gPos.length / 3;
+  axisPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, axisPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gPos), gl.STATIC_DRAW);
+  axisColBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, axisColBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(gCol), gl.STATIC_DRAW);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(0.03, 0.045, 0.07, 1.0);
+}
+
+function mat4Mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] =
+        a[0 * 4 + r] * b[c * 4 + 0] +
+        a[1 * 4 + r] * b[c * 4 + 1] +
+        a[2 * 4 + r] * b[c * 4 + 2] +
+        a[3 * 4 + r] * b[c * 4 + 3];
+    }
+  }
+  return o;
+}
+
+function mat4Perspective(fovRad, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovRad / 2);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0,
+  ]);
+}
+
+function mat4LookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let zl = Math.hypot(zx, zy, zz) || 1;
+  zx /= zl; zy /= zl; zz /= zl;
+  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+  let xl = Math.hypot(xx, xy, xz) || 1;
+  xx /= xl; xy /= xl; xz /= xl;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+    -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+    1,
+  ]);
+}
+
+function renderPointCloud() {
+  if (!gl || !glProg) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.max(1, Math.floor(pcCanvas.clientWidth * dpr));
+  const ch = Math.max(1, Math.floor(pcCanvas.clientHeight * dpr));
+  if (pcCanvas.width !== cw || pcCanvas.height !== ch) {
+    pcCanvas.width = cw;
+    pcCanvas.height = ch;
+  }
+  gl.viewport(0, 0, cw, ch);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  // Camera orbits around pcTarget looking towards +Z (camera sits on -Z side by default)
+  const cp = Math.cos(pcPitch);
+  const eye = [
+    pcTarget[0] + pcDist * cp * Math.sin(pcYaw),
+    pcTarget[1] - pcDist * Math.sin(pcPitch),
+    pcTarget[2] - pcDist * cp * Math.cos(pcYaw),
+  ];
+  const proj = mat4Perspective(52 * Math.PI / 180, cw / ch, 0.05, 15.0);
+  const view = mat4LookAt(eye, pcTarget, [0, 1, 0]);
+  const mvp = mat4Mul(proj, view);
+
+  gl.useProgram(glProg);
+  gl.uniformMatrix4fv(gl.getUniformLocation(glProg, "uMvp"), false, mvp);
+  gl.uniform1f(gl.getUniformLocation(glProg, "uPointSize"), parseFloat(document.getElementById("pcSize").value) * dpr);
+
+  const aPos = gl.getAttribLocation(glProg, "aPos");
+  const aCol = gl.getAttribLocation(glProg, "aCol");
+  gl.enableVertexAttribArray(aPos);
+  gl.enableVertexAttribArray(aCol);
+
+  // Draw reference grid & axes
+  gl.bindBuffer(gl.ARRAY_BUFFER, axisPosBuf);
+  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, axisColBuf);
+  gl.vertexAttribPointer(aCol, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+  gl.drawArrays(gl.LINES, 0, axisVerts);
+
+  // Draw live 3D points
+  if (pcCount > 0) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.vertexAttribPointer(aCol, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.drawArrays(gl.POINTS, 0, pcCount);
+  }
+}
+
+// Orbit / Pan / Zoom pointer controls
+let pcDrag = null;
+pcCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+pcCanvas.addEventListener("pointerdown", (e) => {
+  pcDrag = {
+    x: e.clientX, y: e.clientY,
+    pan: e.button === 2 || e.shiftKey,
+    yaw: pcYaw, pitch: pcPitch, target: [...pcTarget],
+  };
+  pcCanvas.setPointerCapture(e.pointerId);
+});
+pcCanvas.addEventListener("pointermove", (e) => {
+  if (!pcDrag) return;
+  const dx = e.clientX - pcDrag.x;
+  const dy = e.clientY - pcDrag.y;
+  if (pcDrag.pan) {
+    const scale = pcDist * 0.0018;
+    const cy = Math.cos(pcYaw), sy = Math.sin(pcYaw);
+    pcTarget[0] = pcDrag.target[0] - dx * scale * cy;
+    pcTarget[2] = pcDrag.target[2] - dx * scale * sy;
+    pcTarget[1] = pcDrag.target[1] + dy * scale;
+  } else {
+    pcYaw = pcDrag.yaw - dx * 0.007;
+    pcPitch = Math.max(-1.45, Math.min(1.45, pcDrag.pitch + dy * 0.007));
+  }
+  renderPointCloud();
+});
+pcCanvas.addEventListener("pointerup", () => { pcDrag = null; });
+pcCanvas.addEventListener("pointercancel", () => { pcDrag = null; });
+pcCanvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  pcDist = Math.max(0.15, Math.min(4.5, pcDist * (1 + Math.sign(e.deltaY) * 0.12)));
+  renderPointCloud();
+}, { passive: false });
+
+function resetPcView() {
+  pcYaw = 0.28;
+  pcPitch = -0.14;
+  pcDist = 0.95;
+  pcTarget = [0.0, 0.0, 0.55];
+  renderPointCloud();
+}
+
+function togglePcFreeze() {
+  pcFrozen = !pcFrozen;
+  const btn = document.getElementById("btnPcFreeze");
+  btn.textContent = pcFrozen ? "Resume Live 3D" : "Freeze 3D";
+  btn.classList.toggle("btn-active", pcFrozen);
+  updatePcHud();
+}
+
+function toggleAutoSpin() {
+  autoSpin = !autoSpin;
+  document.getElementById("btnAutoSpin").classList.toggle("btn-active", autoSpin);
+  if (autoSpin) requestAnimationFrame(spinStep);
+}
+
+function spinStep() {
+  if (!autoSpin) return;
+  if (!pcDrag) {
+    pcYaw += 0.012;
+    renderPointCloud();
+  }
+  requestAnimationFrame(spinStep);
+}
+
+function set3dMode(mode) {
+  mode3d = mode;
+  document.getElementById("btnModeLive").classList.toggle("btn-active", mode === "live");
+  document.getElementById("btnModeScan").classList.toggle("btn-active", mode === "scan");
+  document.getElementById("scanBar").classList.toggle("hidden", mode !== "scan");
+  document.getElementById("scanStatusBar").classList.toggle("hidden", mode !== "scan");
+  document.getElementById("btnPcFreeze").classList.toggle("hidden", mode === "scan");
+  if (mode !== "scan" && autoScan) toggleAutoScan();
+  if (mode === "scan") {
+    loadScanPoints();
+  } else {
+    fetchPointCloudOnce();
+  }
+  updatePcHud();
+}
+
+function onPcOptionChange() {
+  const color = document.getElementById("pcColor").value;
+  document.getElementById("btnSavePly").href = `/snapshot/pointcloud.ply?stride=1&color=${encodeURIComponent(color)}`;
+  if (mode3d === "live" && pcFrozen) fetchPointCloudOnce();
+}
+
+function updatePcHud() {
+  if (mode3d === "scan") {
+    document.getElementById("pcHud").textContent =
+      `3D SCAN · ${scanViews} view(s) · ${pcCount.toLocaleString()} fused pts${autoScan ? " · AUTO-SCANNING" : ""}`;
+  } else {
+    document.getElementById("pcHud").textContent =
+      `${pcCount.toLocaleString()} pts · ${pcFrozen ? "FROZEN (orbit freely)" : `live (${pcFetchMs.toFixed(0)} ms)`}`;
+  }
+}
+
+function uploadPointCloudBuffer(buf) {
+  if (buf.byteLength < 4) return false;
+  const count = new DataView(buf).getUint32(0, true);
+  const posOffset = 4;
+  const posBytes = count * 12;
+  const colOffset = posOffset + posBytes;
+  if (buf.byteLength < colOffset + count * 3) return false;
+
+  const posArr = new Float32Array(buf, posOffset, count * 3);
+  const colArr = new Uint8Array(buf, colOffset, count * 3);
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.DYNAMIC_DRAW);
+  pcCount = count;
+  return true;
+}
+
+async function fetchPointCloudOnce() {
+  if (!gl || mode3d !== "live") return;
+  const t0 = performance.now();
+  const stride = document.getElementById("pcStride").value;
+  const color = document.getElementById("pcColor").value;
+  try {
+    const res = await fetch(`/api/pointcloud.bin?stride=${stride}&color=${color}`);
+    const buf = await res.arrayBuffer();
+    if (!uploadPointCloudBuffer(buf)) return;
+    pcFetchMs = performance.now() - t0;
+    updatePcHud();
+    renderPointCloud();
+  } catch (_) {}
+}
+
+async function loadScanPoints(centerCamera = false) {
+  if (!gl) return;
+  try {
+    const [stRes, binRes] = await Promise.all([
+      fetch("/api/scan/status"),
+      fetch("/api/scan/points.bin"),
+    ]);
+    const st = await stRes.json();
+    const buf = await binRes.arrayBuffer();
+    scanViews = st.views || 0;
+    document.getElementById("scanStatusBar").textContent = st.message || "";
+    if (centerCamera && st.center && st.points > 0) {
+      pcTarget = [...st.center];
+      pcDist = 0.65;
+    }
+    uploadPointCloudBuffer(buf);
+    updatePcHud();
+    renderPointCloud();
+  } catch (_) {}
+}
+
+async function captureScanView() {
+  if (scanBusy) return;
+  scanBusy = true;
+  const btn = document.getElementById("btnCaptureView");
+  btn.disabled = true;
+  const wasFirst = scanViews === 0;
+  try {
+    const res = await fetch("/api/scan/capture", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        color: document.getElementById("pcColor").value,
+        stride: parseInt(document.getElementById("pcStride").value, 10),
+        hint_deg: parseFloat(document.getElementById("scanHint").value) || 0,
+        use_icp: true,
+      }),
+    });
+    const data = await res.json();
+    document.getElementById("scanStatusBar").textContent = data.message || "";
+    if (data.ok) {
+      await loadScanPoints(wasFirst);
+    }
+  } catch (err) {
+    document.getElementById("scanStatusBar").textContent = "Capture error: " + err.message;
+  } finally {
+    scanBusy = false;
+    btn.disabled = false;
+  }
+}
+
+function toggleAutoScan() {
+  autoScan = !autoScan;
+  const btn = document.getElementById("btnAutoScan");
+  btn.textContent = autoScan ? "■ Stop Auto-Scan" : "● Start Auto-Scan";
+  btn.classList.toggle("btn-red", autoScan);
+  updatePcHud();
+}
+
+async function undoScanView() {
+  const res = await fetch("/api/scan/undo", { method: "POST" });
+  const data = await res.json();
+  document.getElementById("scanStatusBar").textContent = data.message || "";
+  await loadScanPoints(false);
+}
+
+async function clearScan() {
+  if (autoScan) toggleAutoScan();
+  const vox = parseFloat(document.getElementById("scanVoxel").value) || 2.5;
+  await fetch("/api/scan/clear", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voxel_mm: vox }),
+  });
+  await loadScanPoints(false);
+}
+
+async function pcLoop() {
+  while (true) {
+    if (document.visibilityState === "visible") {
+      if (mode3d === "live" && !pcFrozen) {
+        await fetchPointCloudOnce();
+      } else if (mode3d === "scan" && autoScan && !scanBusy) {
+        await captureScanView();
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+    await new Promise((r) => setTimeout(r, 90));
+  }
+}
+
+initWebGL();
+pcLoop();
+</script>
+</body>
+</html>
